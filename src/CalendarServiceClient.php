@@ -33,9 +33,40 @@ class CalendarServiceClient implements CalendarClient
         $this->http ??= new Guzzle(['base_uri' => rtrim($this->baseUrl, '/').'/', 'timeout' => $this->timeout]);
     }
 
-    public function upsertHost(string $authId, ?string $name = null, ?string $zone = null): array
+    /** A test walk's clock for this copy's calls (withClock); null = real time. */
+    private ?int $clock = null;
+
+    public function upsertHost(string $authId, ?string $name = null, ?string $zone = null, ?bool $isTest = null): array
     {
-        return $this->send('PUT', 'api/v1/hosts/'.rawurlencode($authId), array_filter(['name' => $name, 'zone' => $zone], fn ($v) => $v !== null));
+        return $this->send('PUT', 'api/v1/hosts/'.rawurlencode($authId), array_filter(['name' => $name, 'zone' => $zone, 'is_test' => $isTest], fn ($v) => $v !== null));
+    }
+
+    public function withClock(?int $unixSeconds): static
+    {
+        $copy = clone $this;
+        $copy->clock = $unixSeconds;
+
+        return $copy;
+    }
+
+    public function testSetBusy(int $connectionId, array $blocks, ?string $accountEmail = null): array
+    {
+        return $this->send('PUT', 'api/v1/test/connections/'.$connectionId.'/busy', array_filter(['blocks' => array_values($blocks), 'account_email' => $accountEmail], fn ($v) => $v !== null));
+    }
+
+    public function testConnection(int $connectionId): array
+    {
+        return $this->send('GET', 'api/v1/test/connections/'.$connectionId);
+    }
+
+    public function testAccess(int $connectionId, bool $lost): array
+    {
+        return $this->send('POST', 'api/v1/test/connections/'.$connectionId.'/access', ['lost' => $lost]);
+    }
+
+    public function testTick(int $to, array $hostIds = [], array $bookingIds = []): array
+    {
+        return $this->send('POST', 'api/v1/test/tick', array_filter(['to' => $to, 'host_ids' => array_values($hostIds), 'booking_ids' => array_values($bookingIds)], fn ($v) => $v !== []));
     }
 
     public function upsertSchedule(string $ref, ?string $hostAuthId, array $spec): array
@@ -485,10 +516,11 @@ class CalendarServiceClient implements CalendarClient
         return ['events' => (array) ($data['events'] ?? []), 'stale_external' => (bool) ($data['stale_external'] ?? false)];
     }
 
-    public function connectUrl(string $hostAuthId, string $provider, string $returnUrl, ?string $thenUse = null): string
+    public function connectUrl(string $hostAuthId, string $provider, string $returnUrl, ?string $thenUse = null, ?string $testConsentUrl = null): string
     {
         return (string) $this->send('POST', 'api/v1/connections/connect-url', array_filter([
             'host' => $hostAuthId, 'provider' => $provider, 'return_url' => $returnUrl, 'then_use' => $thenUse,
+            'test_consent_url' => $testConsentUrl,
         ], fn ($v) => $v !== null))['url'];
     }
 
@@ -684,7 +716,8 @@ class CalendarServiceClient implements CalendarClient
     private function send(string $method, string $path, array $body = []): array
     {
         $options = $method === 'GET' ? ['query' => $body] : ($body === [] ? [] : ['json' => $body]);
-        $options['headers'] = ['Authorization' => 'Bearer '.$this->trustKey, 'Accept' => 'application/json'];
+        $options['headers'] = ['Authorization' => 'Bearer '.$this->trustKey, 'Accept' => 'application/json']
+            + ($this->clock !== null ? ['X-Qa-Clock' => (string) $this->clock] : []);
         $options['http_errors'] = false;
 
         try {

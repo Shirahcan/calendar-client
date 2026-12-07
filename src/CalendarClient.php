@@ -16,7 +16,11 @@ interface CalendarClient
 {
     // People, schedules, booking types
 
-    public function upsertHost(string $authId, ?string $name = null, ?string $zone = null): array;
+    /**
+     * @param ?bool $isTest the person is your TEST person: their calendars, call tools and bookings are simulated by
+     *        the service (only where it allows testing; fixed once they have bookings). Null leaves it as it is.
+     */
+    public function upsertHost(string $authId, ?string $name = null, ?string $zone = null, ?bool $isTest = null): array;
 
     /**
      * @param array $spec schema-1 availability spec (portify docs/plans/calendar-service-2026-10-02/04).
@@ -394,8 +398,10 @@ interface CalendarClient
      * @param 'google'|'microsoft'|'zoom' $provider zoom is a call tool, not a calendar
      * @param 'zoom'|'google_meet'|null $thenUse "connect and use": once the connect lands, the
      *        host's calls run on this tool (zoom with provider zoom, google_meet with provider google)
+     * @param ?string $testConsentUrl REQUIRED for a test person: your own test consent screen, which the URL returned
+     *        points at (with `provider`, `state` and `callback`) instead of Google, Microsoft or Zoom
      */
-    public function connectUrl(string $hostAuthId, string $provider, string $returnUrl, ?string $thenUse = null): string;
+    public function connectUrl(string $hostAuthId, string $provider, string $returnUrl, ?string $thenUse = null, ?string $testConsentUrl = null): string;
 
     /** @return list<array> */
     public function connections(string $hostAuthId): array;
@@ -568,4 +574,34 @@ interface CalendarClient
 
     /** @return list<array> the place's rules after the change */
     public function deleteHolidayDefinition(string $region, int $id): array;
+
+    // Test walks (only where the service allows testing; every call refuses a real record)
+
+    /**
+     * A copy of this client whose calls carry a test walk's clock (`X-Qa-Clock`). The service honours it only for
+     * requests that name test records alone; null is real time.
+     */
+    public function withClock(?int $unixSeconds): static;
+
+    /**
+     * Replace a test person's simulated calendar busy times; slots reflect them at once.
+     *
+     * @param  list<array{start: string, end: string, zone?: ?string, summary?: ?string}>  $blocks  ISO 8601 instants
+     * @return array{connection: array, account_email: ?string, auth_lost: bool, busy: list<array>, events: list<array>}
+     */
+    public function testSetBusy(int $connectionId, array $blocks, ?string $accountEmail = null): array;
+
+    /** A test person's simulated calendar: its busy times and the events the service wrote to it. */
+    public function testConnection(int $connectionId): array;
+
+    /** Withdraw (or give back) a test calendar's access, so the reconnect path runs. */
+    public function testAccess(int $connectionId, bool $lost): array;
+
+    /**
+     * Run what the minute sweep would have done by `$to` on the walk's clock, over these test hosts' or test
+     * bookings' records only (holds, approvals, completion, the closest due reminder).
+     *
+     * @return array{holds: int, proposals: int, unanswered: int, completed: int, reminded: int, bookings: int, at: string}
+     */
+    public function testTick(int $to, array $hostIds = [], array $bookingIds = []): array;
 }

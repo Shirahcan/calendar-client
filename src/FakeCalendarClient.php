@@ -140,11 +140,67 @@ class FakeCalendarClient implements CalendarClient
         return $expired;
     }
 
-    public function upsertHost(string $authId, ?string $name = null, ?string $zone = null): array
+    public function upsertHost(string $authId, ?string $name = null, ?string $zone = null, ?bool $isTest = null): array
     {
         $this->log(__FUNCTION__, func_get_args());
 
-        return $this->hosts[$authId] = ['auth_id' => $authId, 'name' => $name, 'zone' => $zone];
+        return $this->hosts[$authId] = ['auth_id' => $authId, 'name' => $name, 'zone' => $zone,
+            'is_test' => $isTest ?? (bool) ($this->hosts[$authId]['is_test'] ?? false)];
+    }
+
+    /** @var ?int The walk clock the last withClock() copy carried (a test can assert it was sent). */
+    public ?int $clock = null;
+
+    /** @var array<int, array{busy: list<array>, events: list<array>, auth_lost: bool, account_email: ?string}> */
+    public array $testConnections = [];
+
+    /** @var list<array{to: int, host_ids: list<string>, booking_ids: list<string>}> */
+    public array $ticks = [];
+
+    public function withClock(?int $unixSeconds): static
+    {
+        // The fake shares its state with the copy, so the same object carries the clock.
+        $this->clock = $unixSeconds;
+
+        return $this;
+    }
+
+    public function testSetBusy(int $connectionId, array $blocks, ?string $accountEmail = null): array
+    {
+        $this->log(__FUNCTION__, func_get_args());
+        $c = $this->testConnections[$connectionId] ?? ['busy' => [], 'events' => [], 'auth_lost' => false, 'account_email' => null];
+        $c['busy'] = array_values($blocks);
+        $c['account_email'] = $accountEmail ?? $c['account_email'];
+
+        return ['connection' => ['id' => $connectionId]] + ($this->testConnections[$connectionId] = $c);
+    }
+
+    public function testConnection(int $connectionId): array
+    {
+        $this->log(__FUNCTION__, func_get_args());
+
+        return ['connection' => ['id' => $connectionId]]
+            + ($this->testConnections[$connectionId] ?? ['busy' => [], 'events' => [], 'auth_lost' => false, 'account_email' => null]);
+    }
+
+    public function testAccess(int $connectionId, bool $lost): array
+    {
+        $this->log(__FUNCTION__, func_get_args());
+        $c = $this->testConnections[$connectionId] ?? ['busy' => [], 'events' => [], 'auth_lost' => false, 'account_email' => null];
+        $c['auth_lost'] = $lost;
+
+        return ['connection' => ['id' => $connectionId]] + ($this->testConnections[$connectionId] = $c);
+    }
+
+    public function testTick(int $to, array $hostIds = [], array $bookingIds = []): array
+    {
+        $this->log(__FUNCTION__, func_get_args());
+        $this->ticks[] = ['to' => $to, 'host_ids' => array_values($hostIds), 'booking_ids' => array_values($bookingIds)];
+        $this->travelTo((new DateTimeImmutable)->setTimestamp($to));
+        $expired = $this->sweep();
+
+        return ['holds' => 0, 'proposals' => 0, 'unanswered' => count($expired), 'completed' => 0, 'reminded' => 0,
+            'bookings' => count($bookingIds), 'at' => gmdate('Y-m-d\TH:i:s\Z', $to)];
     }
 
     public function upsertSchedule(string $ref, ?string $hostAuthId, array $spec): array
@@ -1346,11 +1402,21 @@ class FakeCalendarClient implements CalendarClient
         return ['events' => $events, 'stale_external' => false];
     }
 
-    public function connectUrl(string $hostAuthId, string $provider, string $returnUrl, ?string $thenUse = null): string
+    public function connectUrl(string $hostAuthId, string $provider, string $returnUrl, ?string $thenUse = null, ?string $testConsentUrl = null): string
     {
         $this->log(__FUNCTION__, func_get_args());
         if ($thenUse !== null && ! (($thenUse === 'zoom' && $provider === 'zoom') || ($thenUse === 'google_meet' && $provider === 'google'))) {
             throw new CalendarRequestRejected('then_use must be zoom (with provider zoom) or google_meet (with provider google).', 'invalid', 422);
+        }
+        // As the service: a test person is sent to the product's own test consent screen.
+        if ((bool) ($this->hosts[$hostAuthId]['is_test'] ?? false)) {
+            if ($testConsentUrl === null) {
+                throw new CalendarRequestRejected('A test person connects through your test consent screen: send test_consent_url.', 'test_consent_url_required', 422);
+            }
+
+            return $testConsentUrl.(str_contains($testConsentUrl, '?') ? '&' : '?').http_build_query([
+                'provider' => $provider, 'state' => 'fake-state-'.$hostAuthId, 'callback' => 'https://calendar.example.test/oauth/'.$provider.'/callback',
+            ]);
         }
 
         return "https://calendar.example.test/oauth/{$provider}/start?host=".rawurlencode($hostAuthId).($thenUse !== null ? '&then_use='.$thenUse : '');
