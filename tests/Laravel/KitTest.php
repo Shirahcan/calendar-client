@@ -169,6 +169,17 @@ class KitTest extends TestCase
         $this->assertSame(SyncLedger::REFUSED, SyncLedger::refuse('person', 'emp', ['mixed_zones:A,B']));
         $this->assertSame('mixed_zones:A,B', SyncLedgerEntry::for('person', 'emp')->problem);
         $this->assertSame(SyncLedger::SYNCED, SyncLedger::sync('person', 'emp', ['v' => 2], [], $send), 'a refused subject is sent again once fixed');
+
+        // The service rejects a payload (4xx): remembered against it, not re-sent while it stays the same.
+        $before = $sent;
+        $this->fake->failNext(new \Shirahcan\CalendarClient\Exceptions\CalendarRequestRejected('already has bookings'));
+        $this->assertSame(SyncLedger::REFUSED, SyncLedger::sync('person', 'emp', ['v' => 3], [], $send));
+        $this->assertSame(SyncLedger::REFUSED, SyncLedger::sync('person', 'emp', ['v' => 3], [], $send));
+        $this->assertSame($before + 1, $sent, 'the rejected payload was sent once, not a second time');
+        $this->assertStringContainsString('already has bookings', (string) SyncLedgerEntry::for('person', 'emp')->problem);
+        $this->assertFalse(SyncLedger::isCurrent('person', 'emp'));
+        $this->assertSame(SyncLedger::SYNCED, SyncLedger::sync('person', 'emp', ['v' => 4], [], $send), 'a changed payload is sent again');
+        $this->assertSame(SyncLedger::SYNCED, SyncLedger::sync('person', 'emp', ['v' => 3], [], $send, true), 'force always sends');
     }
 
     public function test_a_processed_event_keeps_only_ids_and_an_erased_booking_takes_its_events(): void
