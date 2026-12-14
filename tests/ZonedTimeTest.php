@@ -24,4 +24,17 @@ class ZonedTimeTest extends TestCase
         $this->assertSame('8:25 PM - 8:55 PM WAT', ZonedTime::timeRange($booked, $booked->modify('+30 minutes'), 'Africa/Lagos'));
         $this->assertSame('Tuesday, September 29, 2026', ZonedTime::date($booked, 'Asia/Manila'));
     }
+
+    public function test_the_label_always_names_the_clock_the_hour_was_read_from(): void
+    {
+        // British Columbia: permanent UTC-7 since 2026-11-01 (tzdata 2026a). ICU may still
+        // hold the old rules and call it PST; whatever the data, label and hour must agree.
+        $call = new DateTimeImmutable('2026-11-16T18:00:00Z');
+        $local = $call->setTimezone(new \DateTimeZone('America/Vancouver'));
+        $label = ZonedTime::label($call, 'America/Vancouver');
+
+        $offsetOfLabel = ['PST' => '-08:00', 'PDT' => '-07:00', 'MST' => '-07:00'][$label] ?? null;
+        $this->assertNotNull($offsetOfLabel, "unexpected label {$label}");
+        $this->assertSame($local->format('P'), $offsetOfLabel, ZonedTime::time($call, 'America/Vancouver'));
+    }
 }

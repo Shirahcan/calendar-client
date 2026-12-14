@@ -29,7 +29,7 @@ final class ZonedTime
      */
     public static function label(DateTimeInterface $instant, string $zone): string
     {
-        $short = class_exists(\IntlDateFormatter::class)
+        $short = self::icuAgrees($instant, $zone)
             ? self::icu($instant, $zone, 'zzz')
             : self::in($instant, $zone)->format('T');
         if (! preg_match('/^(GMT|UTC)?[+-]/', $short)) {
@@ -46,7 +46,23 @@ final class ZonedTime
     /** The zone's full name ("West Africa Standard Time"), for a sentence that names it. */
     public static function longName(DateTimeInterface $instant, string $zone): string
     {
-        return class_exists(\IntlDateFormatter::class) ? self::icu($instant, $zone, 'zzzz') : self::in($instant, $zone)->format('T');
+        return self::icuAgrees($instant, $zone) ? self::icu($instant, $zone, 'zzzz') : self::in($instant, $zone)->format('T');
+    }
+
+    /**
+     * ICU carries its OWN copy of the zone rules, and it can be older than PHP's. British
+     * Columbia moved to permanent UTC-7 on 2026-11-01 (tzdata 2026a): PHP's data put a 6 PM UTC
+     * call at 11:00 while ICU 74/77 still named it "PST", so the email read "11:00 AM PST", an
+     * hour off for anyone who trusts the label. The clock always comes from PHP, so when ICU's
+     * offset for this instant disagrees, its name is for a different clock and PHP's is used.
+     */
+    private static function icuAgrees(DateTimeInterface $instant, string $zone): bool
+    {
+        if (! class_exists(\IntlDateFormatter::class)) {
+            return false;
+        }
+
+        return self::icu($instant, $zone, 'xxx') === self::in($instant, $zone)->format('P');
     }
 
     private static function icu(DateTimeInterface $instant, string $zone, string $pattern): string
