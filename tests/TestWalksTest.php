@@ -82,4 +82,18 @@ class TestWalksTest extends TestCase
         $this->assertSame('2026-11-05T15:00:00Z', $fake->testTick(strtotime('2026-11-05T15:00:00Z'), ['auth-1'])['at']);
         $this->assertSame(['auth-1'], $fake->ticks[0]['host_ids']);
     }
+
+    public function test_the_fake_keeps_a_frozen_carbon_clock_so_a_frozen_test_never_ages_out(): void
+    {
+        \Carbon\Carbon::setTestNow('2026-10-05 08:00:00');
+        try {
+            $fake = new FakeCalendarClient();
+            // Past on the wall clock, still ahead on the test's frozen one.
+            $link = $fake->createLink('auth-1', ['name' => 'Quick chat', 'duration' => 15, 'expires_at' => '2026-10-30T23:59:00Z']);
+            $this->assertArrayHasKey('ref', $link);
+            $this->assertNotSame('expired', $link['status'] ?? null);
+        } finally {
+            \Carbon\Carbon::setTestNow();
+        }
+    }
 }

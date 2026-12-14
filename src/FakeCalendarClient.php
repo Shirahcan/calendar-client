@@ -2031,7 +2031,12 @@ class FakeCalendarClient implements CalendarClient
 
     private function now(): DateTimeImmutable
     {
-        return $this->now ?? new DateTimeImmutable('now', new DateTimeZone('UTC'));
+        // A product test that freezes Carbon's clock is the clock this fake keeps, as the rest of
+        // this file already does. The wall clock made every frozen-date test fail once that date
+        // passed (MployNow's booking-link and screening-call tests, 2026-12).
+        return $this->now ?? (class_exists(\Carbon\CarbonImmutable::class)
+            ? \Carbon\CarbonImmutable::now('UTC')->toDateTimeImmutable()
+            : new DateTimeImmutable('now', new DateTimeZone('UTC')));
     }
 
     private function iso(DateTimeImmutable $d): string
