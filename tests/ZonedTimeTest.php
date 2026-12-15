@@ -33,8 +33,28 @@ class ZonedTimeTest extends TestCase
         $local = $call->setTimezone(new \DateTimeZone('America/Vancouver'));
         $label = ZonedTime::label($call, 'America/Vancouver');
 
-        $offsetOfLabel = ['PST' => '-08:00', 'PDT' => '-07:00', 'MST' => '-07:00'][$label] ?? null;
+        $offsetOfLabel = ['PST' => '-08:00', 'PDT' => '-07:00', 'MST' => '-07:00', 'PCT' => '-07:00'][$label] ?? null;
         $this->assertNotNull($offsetOfLabel, "unexpected label {$label}");
         $this->assertSame($local->format('P'), $offsetOfLabel, ZonedTime::time($call, 'America/Vancouver'));
+    }
+
+    public function test_a_province_that_named_its_permanent_time_is_called_by_that_name(): void
+    {
+        $call = new DateTimeImmutable('2026-12-15T18:00:00Z');
+        $vancouver = $call->setTimezone(new \DateTimeZone('America/Vancouver'));
+        if ($vancouver->format('P') !== '-07:00') {
+            $this->markTestSkipped('This PHP carries zone data from before British Columbia stopped changing clocks.');
+        }
+
+        $this->assertSame('11:00 AM PCT', ZonedTime::time($call, 'America/Vancouver'));
+        $this->assertSame('Pacific Time', ZonedTime::longName($call, 'America/Vancouver'));
+        $this->assertSame('12:00 PM ABT', ZonedTime::time($call, 'America/Edmonton'));
+        $this->assertSame('Alberta Time', ZonedTime::longName($call, 'America/Edmonton'));
+        // Before the change the old seasonal names stand.
+        $this->assertSame('PST', ZonedTime::label(new DateTimeImmutable('2025-12-15T18:00:00Z'), 'America/Vancouver'));
+        $this->assertSame('MST', ZonedTime::label(new DateTimeImmutable('2025-12-15T18:00:00Z'), 'America/Edmonton'));
+        // Summer 2026 was still called daylight time by the people living it.
+        $this->assertSame('PDT', ZonedTime::label(new DateTimeImmutable('2026-07-31T16:35:00Z'), 'America/Vancouver'));
+        $this->assertSame('MDT', ZonedTime::label(new DateTimeImmutable('2026-07-31T16:35:00Z'), 'America/Edmonton'));
     }
 }

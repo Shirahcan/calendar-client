@@ -29,6 +29,10 @@ final class ZonedTime
      */
     public static function label(DateTimeInterface $instant, string $zone): string
     {
+        $official = self::official($instant, $zone);
+        if ($official !== null) {
+            return $official[0];
+        }
         $short = self::icuAgrees($instant, $zone)
             ? self::icu($instant, $zone, 'zzz')
             : self::in($instant, $zone)->format('T');
@@ -46,6 +50,11 @@ final class ZonedTime
     /** The zone's full name ("West Africa Standard Time"), for a sentence that names it. */
     public static function longName(DateTimeInterface $instant, string $zone): string
     {
+        $official = self::official($instant, $zone);
+        if ($official !== null) {
+            return $official[1];
+        }
+
         return self::icuAgrees($instant, $zone) ? self::icu($instant, $zone, 'zzzz') : self::in($instant, $zone)->format('T');
     }
 
@@ -56,6 +65,31 @@ final class ZonedTime
      * hour off for anyone who trusts the label. The clock always comes from PHP, so when ICU's
      * offset for this instant disagrees, its name is for a different clock and PHP's is used.
      */
+    /**
+     * Zones whose government named its permanent time, where the zone data's own abbreviation
+     * would mislead the reader: British Columbia's "PCT" (Pacific Time, UTC-7) and Alberta's "ABT"
+     * (Alberta Time, UTC-6); tzdata calls them MST and CST, which read as Mountain and Central.
+     * [from (unix, 2026-11-01 02:00 local, the first fall-back that did not happen; summer 2026 stays
+     * PDT / MDT as people called it then), the permanent offset in seconds, short, long].
+     * Used only while the zone data really puts the instant on that offset, so the name and the
+     * hour always come from the same clock. ⚠ calendar-ui's zoned.ts carries the SAME table.
+     */
+    private const OFFICIAL = [
+        'America/Vancouver' => [1793523600, -25200, 'PCT', 'Pacific Time'],
+        'America/Edmonton' => [1793520000, -21600, 'ABT', 'Alberta Time'],
+    ];
+
+    /** @return array{0: string, 1: string}|null */
+    private static function official(DateTimeInterface $instant, string $zone): ?array
+    {
+        $row = self::OFFICIAL[$zone] ?? null;
+        if ($row === null || $instant->getTimestamp() < $row[0] || self::in($instant, $zone)->getOffset() !== $row[1]) {
+            return null;
+        }
+
+        return [$row[2], $row[3]];
+    }
+
     private static function icuAgrees(DateTimeInterface $instant, string $zone): bool
     {
         if (! class_exists(\IntlDateFormatter::class)) {
