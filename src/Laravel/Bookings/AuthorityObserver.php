@@ -216,7 +216,7 @@ abstract class AuthorityObserver
 
         if ($moved) {
             // Throws Refusal: the move is not written.
-            $seam->reschedule($m->getAttribute($col), $s->start($m), $s->end($m), true, $s->actor(), null, self::moveReason($s, $m));
+            $seam->reschedule($m->getAttribute($col), $s->start($m), $s->end($m), true, $s->actor(), null, self::moveReason($s, $m), null, self::anyTime($s, $m));
         }
         if ($approval === 'approve') {
             $seam->approve($m->getAttribute($col), $s->actor());
@@ -301,7 +301,7 @@ abstract class AuthorityObserver
             }
 
             if ($m->isDirty($s->moveAttributes())) {
-                $last = $seam->reschedule($id, $s->start($m), $s->end($m), true, $s->actor(), null, self::moveReason($s, $m));
+                $last = $seam->reschedule($id, $s->start($m), $s->end($m), true, $s->actor(), null, self::moveReason($s, $m), null, self::anyTime($s, $m));
             }
             if ($approval === 'approve') {
                 $last = $seam->approve($id, $s->actor());
@@ -364,6 +364,12 @@ abstract class AuthorityObserver
      * Why it moved, for the booking's history: a subject that can say implements
      * `moveReason(Model $m): ?string` (optional, so products without it are unchanged).
      */
+    /** The product's say on a move at any time (AbstractBookingSubject::movesAnyTime); off for any other subject. */
+    private static function anyTime(object $s, Model $m): bool
+    {
+        return method_exists($s, 'movesAnyTime') && $s->movesAnyTime($m);
+    }
+
     private static function moveReason(object $s, Model $m): ?string
     {
         return method_exists($s, 'moveReason') ? $s->moveReason($m) : null;

@@ -849,7 +849,7 @@ class FakeCalendarClient implements CalendarClient
         return $was === Booking::PENDING ? $this->save(['decided_at' => $this->iso($this->now()), 'decided_actor' => $actor, 'decision_reason' => $reason] + $booking->raw) : $booking;
     }
 
-    public function reschedule(string $bookingId, DateTimeInterface $start, ?string $actor = null, ?string $reason = null, ?DateTimeInterface $end = null, bool $hostOverride = false, ?string $by = null, ?array $since = null): Booking
+    public function reschedule(string $bookingId, DateTimeInterface $start, ?string $actor = null, ?string $reason = null, ?DateTimeInterface $end = null, bool $hostOverride = false, ?string $by = null, ?array $since = null, bool $anyTime = false): Booking
     {
         $this->log(__FUNCTION__, func_get_args());
         $b = $this->find($bookingId);
@@ -860,7 +860,8 @@ class FakeCalendarClient implements CalendarClient
         if ($by === 'booker') {
             $this->assertNotice($b, $this->rescheduleNoticeMinutes, 'Rescheduling');
         }
-        if ($this->taken($start->getTimestamp(), $bookingId)) {
+        // As the service: a move at any time (never a booker's) is not refused for busy time.
+        if (! ($anyTime && $by !== 'booker') && $this->taken($start->getTimestamp(), $bookingId)) {
             throw new SlotUnavailable('That time is no longer available. Please pick another.', 'slot_unavailable', 409);
         }
 
@@ -883,15 +884,15 @@ class FakeCalendarClient implements CalendarClient
         return $this->offer($bookingId, [$start], $proposedBy, $expiresAt)['proposals'][0];
     }
 
-    public function proposeTimes(string $bookingId, array $starts, string $proposedBy, ?string $actor = null, ?DateTimeInterface $expiresAt = null): array
+    public function proposeTimes(string $bookingId, array $starts, string $proposedBy, ?string $actor = null, ?DateTimeInterface $expiresAt = null, bool $anyTime = false): array
     {
         $this->log(__FUNCTION__, func_get_args());
 
-        return $this->offer($bookingId, $starts, $proposedBy, $expiresAt);
+        return $this->offer($bookingId, $starts, $proposedBy, $expiresAt, $anyTime && $proposedBy === 'host');
     }
 
     /** As the service: up to 3 distinct times, soonest first; a new offer replaces the open one. */
-    private function offer(string $bookingId, array $starts, string $proposedBy, ?DateTimeInterface $expiresAt): array
+    private function offer(string $bookingId, array $starts, string $proposedBy, ?DateTimeInterface $expiresAt, bool $anyTime = false): array
     {
         $b = $this->find($bookingId);
         $times = [];
@@ -913,7 +914,7 @@ class FakeCalendarClient implements CalendarClient
         foreach ($times as $ts => $t) {
             $id = 'p-'.(count($this->proposals) + 1);
             $made[] = $this->proposals[$id] = ['id' => $id, 'booking_id' => $bookingId, 'set_id' => $setId,
-                'start_utc' => $this->iso($t), 'end_utc' => $this->iso($t->modify('+'.$length.' seconds')), 'proposed_by' => $proposedBy,
+                'start_utc' => $this->iso($t), 'end_utc' => $this->iso($t->modify('+'.$length.' seconds')), 'proposed_by' => $proposedBy, 'any_time' => $anyTime,
                 'expires_at' => $this->iso($expiresAt !== null ? DateTimeImmutable::createFromInterface($expiresAt) : $this->now()->modify('+48 hours')), 'state' => 'open'];
         }
         $this->syncOffer($bookingId);

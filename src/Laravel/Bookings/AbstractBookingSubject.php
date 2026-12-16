@@ -81,6 +81,15 @@ abstract class AbstractBookingSubject implements BookingSubject
         return true;
     }
 
+    /**
+     * Is this record's move a time its host chose knowingly, to be kept whatever the booking type's hours
+     * or anyone's busy time say? Off by default: a product turns it on (e.g. behind its own gate).
+     */
+    public function movesAnyTime(Model $m): bool
+    {
+        return false;
+    }
+
     public function actor(): string
     {
         return config('app.name', 'product').':booking';

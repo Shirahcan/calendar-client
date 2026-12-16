@@ -93,9 +93,10 @@ class Seam
     /** `by`: a booker is held to the policy's reschedule notice (refused with its sentence). */
     /** `reason`: the mover's words, kept on the booking's history ("Rescheduled ... Reason: ..."). */
     /** `since`: events that may still close the new time for a booker (CalendarClient::slotsOpening). */
-    public function reschedule(string $bookingId, DateTimeInterface $start, DateTimeInterface $end, bool $hostOverride = true, ?string $actor = null, ?string $by = null, ?string $reason = null, ?array $since = null): Booking
+    public function reschedule(string $bookingId, DateTimeInterface $start, DateTimeInterface $end, bool $hostOverride = true, ?string $actor = null, ?string $by = null, ?string $reason = null, ?array $since = null, bool $anyTime = false): Booking
     {
-        return $this->call(fn () => $this->client()->reschedule($bookingId, $start, $actor, $reason, $end, $hostOverride, $by, $since));
+        // `anyTime`: the product's host chose this time knowingly; neither hours nor busy time refuse it.
+        return $this->call(fn () => $this->client()->reschedule($bookingId, $start, $actor, $reason, $end, $hostOverride, $by, $since, $anyTime));
     }
 
     public function approve(string $bookingId, ?string $actor = null): Booking

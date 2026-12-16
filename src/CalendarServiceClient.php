@@ -292,11 +292,11 @@ class CalendarServiceClient implements CalendarClient
         return $this->bookingAction($bookingId, 'decline', ['actor' => $actor, 'reason' => $reason]);
     }
 
-    public function reschedule(string $bookingId, DateTimeInterface $start, ?string $actor = null, ?string $reason = null, ?DateTimeInterface $end = null, bool $hostOverride = false, ?string $by = null, ?array $since = null): Booking
+    public function reschedule(string $bookingId, DateTimeInterface $start, ?string $actor = null, ?string $reason = null, ?DateTimeInterface $end = null, bool $hostOverride = false, ?string $by = null, ?array $since = null, bool $anyTime = false): Booking
     {
         return $this->bookingAction($bookingId, 'reschedule', [
             'start' => $start->format(DATE_ATOM), 'end' => $end?->format(DATE_ATOM),
-            'host_override' => $hostOverride ?: null, 'actor' => $actor, 'reason' => $reason, 'by' => $by,
+            'host_override' => $hostOverride ?: null, 'any_time' => $anyTime ?: null, 'actor' => $actor, 'reason' => $reason, 'by' => $by,
             'since' => self::since($since),
         ]);
     }
@@ -337,11 +337,12 @@ class CalendarServiceClient implements CalendarClient
         ], fn ($v) => $v !== null));
     }
 
-    public function proposeTimes(string $bookingId, array $starts, string $proposedBy, ?string $actor = null, ?DateTimeInterface $expiresAt = null): array
+    public function proposeTimes(string $bookingId, array $starts, string $proposedBy, ?string $actor = null, ?DateTimeInterface $expiresAt = null, bool $anyTime = false): array
     {
         return $this->send('POST', 'api/v1/bookings/'.rawurlencode($bookingId).'/proposals', array_filter([
             'starts' => array_map(fn (DateTimeInterface $s) => $s->format(DATE_ATOM), array_values($starts)),
             'proposed_by' => $proposedBy, 'actor' => $actor, 'expires_at' => $expiresAt?->format(DATE_ATOM),
+            'any_time' => $anyTime ?: null,
         ], fn ($v) => $v !== null));
     }
 

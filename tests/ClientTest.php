@@ -589,6 +589,24 @@ class ClientTest extends TestCase
         $this->assertSame('/api/v1/mirror/meeting%3A7/promote', $this->history[2]['request']->getUri()->getPath());
     }
 
+    public function test_a_move_and_an_offer_at_any_time_say_so_and_only_then(): void
+    {
+        $client = $this->client(
+            $this->json(200, ['success' => true, 'data' => $this->bookingData()]),
+            $this->json(201, ['success' => true, 'data' => ['set_id' => null, 'proposals' => []]]),
+            $this->json(201, ['success' => true, 'data' => ['set_id' => null, 'proposals' => []]]),
+        );
+
+        $client->reschedule('b1', new DateTimeImmutable('2026-10-13T22:00:00Z'), null, null, null, true, null, null, true);
+        $client->proposeTimes('b1', [new DateTimeImmutable('2026-10-13T22:00:00Z')], 'host', null, null, true);
+        $client->proposeTimes('b1', [new DateTimeImmutable('2026-10-13T22:00:00Z')], 'host');
+
+        $body = fn (int $i) => json_decode((string) $this->history[$i]['request']->getBody(), true);
+        $this->assertTrue($body(0)['any_time']);
+        $this->assertTrue($body(1)['any_time']);
+        $this->assertArrayNotHasKey('any_time', $body(2));
+    }
+
     public function test_write_to_sends_the_hosts_or_null_and_the_fake_refuses_a_stranger(): void
     {
         $client = $this->client(

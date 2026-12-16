@@ -49,6 +49,13 @@ class HeldMeeting extends Model
 
 class HeldMeetingSubject extends AbstractBookingSubject implements HeldBookingSubject
 {
+    public static bool $anyTime = false;
+
+    public function movesAnyTime(Model $m): bool
+    {
+        return self::$anyTime;
+    }
+
     protected string $model = HeldMeeting::class;
 
     protected string $refPrefix = 'held';
@@ -282,6 +289,24 @@ class HeldRecordTest extends TestCase
         $this->assertSame([Booking::CANCELLED, 'Client travelling'], [$remote['state'], $remote['cancel_reason']]);
         $this->assertSame(['cancelled', 'Client travelling'], [$this->fresh($m)->status, $this->fresh($m)->reason]);
         $this->assertNull($this->row($m)->status);
+    }
+
+    public function test_a_move_the_product_marks_any_time_reaches_the_service_as_one(): void
+    {
+        $m = $this->fresh($this->book());
+        HeldMeetingSubject::$anyTime = false;
+        $m->update(['starts_at' => '2026-10-07 16:00:00', 'ends_at' => '2026-10-07 16:45:00']);
+        $first = $this->fake->callsTo('reschedule');
+        $this->assertFalse(end($first)[8] ?? false);
+
+        HeldMeetingSubject::$anyTime = true;
+        try {
+            $this->fresh($m)->update(['starts_at' => '2026-10-07 22:00:00', 'ends_at' => '2026-10-07 22:45:00']);
+        } finally {
+            HeldMeetingSubject::$anyTime = false;
+        }
+        $calls = $this->fake->callsTo('reschedule');
+        $this->assertTrue(end($calls)[8]);
     }
 
     public function test_a_refused_change_writes_nothing_and_the_meeting_stands(): void

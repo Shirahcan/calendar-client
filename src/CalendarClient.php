@@ -170,8 +170,10 @@ interface CalendarClient
      * @param bool $hostOverride the HOST moves it: only free time is required, not an offered slot
      * @param string|null $by who moves it: a booker is held to the policy's reschedule notice
      *                        (refused as notice_window); host, product and system are not
+     * @param bool $anyTime a host's or the product's move at a time they chose: neither the type's hours
+     *                      nor anyone's busy time refuses it (never honoured for a booker)
      */
-    public function reschedule(string $bookingId, DateTimeInterface $start, ?string $actor = null, ?string $reason = null, ?DateTimeInterface $end = null, bool $hostOverride = false, ?string $by = null, ?array $since = null): Booking;
+    public function reschedule(string $bookingId, DateTimeInterface $start, ?string $actor = null, ?string $reason = null, ?DateTimeInterface $end = null, bool $hostOverride = false, ?string $by = null, ?array $since = null, bool $anyTime = false): Booking;
 
     /**
      * Book a call that did not happen (outcome no_show, host_no_show, nobody_came, unrecorded or
@@ -216,9 +218,10 @@ interface CalendarClient
      *
      * @param  list<DateTimeInterface>  $starts
      * @param  'host'|'booker'  $proposedBy
+     * @param  bool  $anyTime  a HOST's offer at times they chose: held and accepted outside the type's hours and over busy time
      * @return array{set_id: ?string, proposals: list<array{id: string, booking_id: string, set_id: ?string, start_utc: string, end_utc: string, proposed_by: string, expires_at: string, state: string}>}
      */
-    public function proposeTimes(string $bookingId, array $starts, string $proposedBy, ?string $actor = null, ?DateTimeInterface $expiresAt = null): array;
+    public function proposeTimes(string $bookingId, array $starts, string $proposedBy, ?string $actor = null, ?DateTimeInterface $expiresAt = null, bool $anyTime = false): array;
 
     public function acceptProposal(string $proposalId, ?string $actor = null): Booking;
 
